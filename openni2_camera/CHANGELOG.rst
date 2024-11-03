@@ -2,7 +2,7 @@
 Changelog for package openni2_camera
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
+2.2.2 (2024-11-03)(Supplement)
 -----------
 * version number update
   the dynamic parameters (`#141 <https://github.com/ros-drivers/openni2_camera/issues/141>`_)

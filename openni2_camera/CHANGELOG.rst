@@ -2,6 +2,12 @@
 Changelog for package openni2_camera
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* version number update
+  the dynamic parameters (`#141 <https://github.com/ros-drivers/openni2_camera/issues/141>`_)
+  has been added in the previous version v2.0.3
+
 2.2.1 (2024-08-11)(Supplement)
 ------------------
 * rename depth/image_raw to depth_raw/image (`#140 <https://github.com/ros-drivers/openni2_camera/issues/140>`_)

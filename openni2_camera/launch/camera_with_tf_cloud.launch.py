@@ -45,15 +45,17 @@
 # and its tf_prefix substitution bakes in a stray leading "/" - so its
 # frames never actually attach to this driver's real data.)
 #
-# color_optical_frame is otherwise the root of the whole tf tree here (the
-# real extrinsic edge only goes color_optical_frame -> depth_optical_frame),
-# which forces RViz's Fixed Frame to be an optical frame (X-right/Y-down/
-# Z-forward) - so e.g. the default Grid display renders sideways instead of
-# as a floor. The static_transform_publisher below gives color_optical_frame
-# exactly one parent, a normal Z-up "<namespace>_link" frame, using the same
-# REP-103 physical->optical rotation tfs.launch.py uses (rotation only, zero
-# translation - color_optical_frame has no other parent, so this can't
-# conflict with anything).
+# Scope, deliberately: this file only starts the camera + TF-based point
+# cloud pipeline, same as realsense-ros's rs_launch.py only ever publishes
+# tf between its own sensors (color/depth/IR) and leaves robot-mounting tf
+# (how high, what tilt, where on a chassis) to that robot's own URDF/
+# description package. color_optical_frame is the root of the tf tree
+# published here (the real extrinsic edge only goes color_optical_frame ->
+# depth_optical_frame) - if you want RViz's Fixed Frame to be a normal Z-up
+# frame instead of an optical one (e.g. so the Grid display renders as an
+# actual floor), launch example_robot_camera_mount.launch.py alongside this
+# file. That file is explicitly a stand-in for a real URDF, not part of
+# this package's own camera<->pointcloud scope.
 #
 # Default topic produced:
 #   depth_registered/points   - sensor_msgs/PointCloud2
@@ -76,17 +78,6 @@ def generate_launch_description():
     # this file doesn't include tfs.launch.py (see header comment above).
     tf_prefix_param_name = "tf_prefix"
     tf_prefix_launch_arg = DeclareLaunchArgument(tf_prefix_param_name, default_value='')
-
-    # How high the camera is physically mounted above the real floor, in
-    # meters - this is a rig/installation fact with no source in any OpenNI2
-    # calibration data. Default of 1.0m is tuned for this project's wheeled
-    # robot mount; override at launch time for a different rig and tune
-    # visually in RViz until the Grid display (Fixed Frame: <namespace>_link)
-    # actually sits at floor level, e.g.:
-    #   ros2 launch openni2_camera camera_with_tf_cloud.launch.py camera_height:=1.2
-    camera_height_param_name = "camera_height"
-    camera_height = LaunchConfiguration(camera_height_param_name)
-    camera_height_launch_arg = DeclareLaunchArgument(camera_height_param_name, default_value='1.0')
 
     container = launch_ros.actions.ComposableNodeContainer(
             name='container',
@@ -152,25 +143,8 @@ def generate_launch_description():
             output='screen',
     )
 
-    # Gives color_optical_frame a normal Z-up parent frame (see NOTE above) -
-    # REP-103 physical->optical rotation, plus camera_height along _link's
-    # own +Z (up) axis so _link's origin sits at floor level rather than
-    # coincident with the camera (camera_height:=0.0 reproduces the old,
-    # coincident-with-camera behavior).
-    link_to_color_optical_tf = launch_ros.actions.Node(
-        package='tf2_ros',
-        executable='static_transform_publisher',
-        output='screen',
-        arguments=["--frame-id", [namespace, "_link"],
-                   "--child-frame-id", [namespace, "_color_optical_frame"],
-                   "--z", camera_height,
-                   "--roll", "-1.5707963267948966", "--yaw", "-1.5707963267948966"],
-    )
-
     return launch.LaunchDescription([
         namespace_launch_arg,
         tf_prefix_launch_arg,
-        camera_height_launch_arg,
         container,
-        link_to_color_optical_tf,
     ])

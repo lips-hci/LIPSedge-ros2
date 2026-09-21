@@ -39,6 +39,21 @@
 # would otherwise sit alongside the real, calibrated extrinsic this driver
 # now broadcasts itself - redundant at best, and a potential tf
 # multi-parent conflict at worst if the frame names end up matching.
+# (tfs.launch.py also can't just be reused as-is here even for its rotation
+# edges: it names the color chain "_rgb_frame"/"_rgb_optical_frame", not
+# "_color_optical_frame" like this driver's color_frame_id parameter below,
+# and its tf_prefix substitution bakes in a stray leading "/" - so its
+# frames never actually attach to this driver's real data.)
+#
+# color_optical_frame is otherwise the root of the whole tf tree here (the
+# real extrinsic edge only goes color_optical_frame -> depth_optical_frame),
+# which forces RViz's Fixed Frame to be an optical frame (X-right/Y-down/
+# Z-forward) - so e.g. the default Grid display renders sideways instead of
+# as a floor. The static_transform_publisher below gives color_optical_frame
+# exactly one parent, a normal Z-up "<namespace>_link" frame, using the same
+# REP-103 physical->optical rotation tfs.launch.py uses (rotation only, zero
+# translation - color_optical_frame has no other parent, so this can't
+# conflict with anything).
 #
 # Default topic produced:
 #   depth_registered/points   - sensor_msgs/PointCloud2
@@ -126,8 +141,20 @@ def generate_launch_description():
             output='screen',
     )
 
+    # Gives color_optical_frame a normal Z-up parent frame (see NOTE above) -
+    # rotation only (REP-103 physical->optical convention), zero translation.
+    link_to_color_optical_tf = launch_ros.actions.Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        output='screen',
+        arguments=["--frame-id", [namespace, "_link"],
+                   "--child-frame-id", [namespace, "_color_optical_frame"],
+                   "--roll", "-1.5707963267948966", "--yaw", "-1.5707963267948966"],
+    )
+
     return launch.LaunchDescription([
         namespace_launch_arg,
         tf_prefix_launch_arg,
         container,
+        link_to_color_optical_tf,
     ])

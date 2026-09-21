@@ -31,6 +31,10 @@
 
 #include <OpenNI.h>
 #include <PS1080.h> // For XN_STREAM_PROPERTY_EMITTER_DCMOS_DISTANCE property
+// Explicit include for LIPS_STREAM_PROPERTY_* and the struct types used below
+// (RadialDistortionCoeffs, TangentialDistortionCoeffs, CameraExtrinsicMatrix)
+// - relying on <OpenNI.h> to pull this in transitively is not guaranteed.
+#include <lipsedge_sdk/LIPSNICustomProperty.h>
 
 #include "openni2_camera/openni2_device.h"
 #include "openni2_camera/openni2_exception.h"
@@ -286,6 +290,73 @@ double OpenNI2Device::getDepthPrincipalPointY() const
   }
 
   return principal_point;
+}
+
+namespace
+{
+// ROS/OpenCV "plumb_bob" order: [k1, k2, p1, p2, k3]. Stays all-zero (no
+// distortion) if the stream doesn't support these LIPS custom properties.
+std::vector<double> queryPlumbBobDistortion(const std::shared_ptr<openni::VideoStream>& stream)
+{
+  std::vector<double> d(5, 0.0);
+  if (!stream)
+    return d;
+
+  RadialDistortionCoeffs radial = {0.0};
+  TangentialDistortionCoeffs tangential = {0.0};
+  stream->getProperty(LIPS_STREAM_PROPERTY_RADIAL_DISTORTION, &radial);
+  stream->getProperty(LIPS_STREAM_PROPERTY_TANGENTIAL_DISTORTION, &tangential);
+
+  d[0] = radial.k1;
+  d[1] = radial.k2;
+  d[2] = tangential.p1;
+  d[3] = tangential.p2;
+  d[4] = radial.k3;
+  return d;
+}
+}  // namespace
+
+std::vector<double> OpenNI2Device::getIRDistortion() const
+{
+  return queryPlumbBobDistortion(getIRVideoStream());
+}
+std::vector<double> OpenNI2Device::getColorDistortion() const
+{
+  return queryPlumbBobDistortion(getColorVideoStream());
+}
+std::vector<double> OpenNI2Device::getDepthDistortion() const
+{
+  return queryPlumbBobDistortion(getDepthVideoStream());
+}
+
+void OpenNI2Device::getDepthToColorExtrinsic(std::array<double, 9>& rotation, std::array<double, 3>& translation) const
+{
+  // Identity rotation / zero translation until proven otherwise.
+  rotation = { 1.0, 0.0, 0.0,
+               0.0, 1.0, 0.0,
+               0.0, 0.0, 1.0 };
+  translation = { 0.0, 0.0, 0.0 };
+
+  std::shared_ptr<openni::VideoStream> stream = getDepthVideoStream();
+  if (!stream || !stream->isPropertySupported(LIPS_STREAM_PROPERTY_EXTRINSIC_TO_COLOR))
+    return;
+
+  // CameraExtrinsicMatrix has no "unsupported" sentinel of its own, so we
+  // check the getProperty() status explicitly rather than pre-zeroing it -
+  // an all-zero rotation matrix is not a valid rotation and would corrupt
+  // the identity fallback above on failure.
+  CameraExtrinsicMatrix extrinsic;
+  if (stream->getProperty(LIPS_STREAM_PROPERTY_EXTRINSIC_TO_COLOR, &extrinsic) != openni::STATUS_OK)
+    return;
+
+  for (int r = 0; r < 3; ++r)
+  {
+    for (int c = 0; c < 3; ++c)
+    {
+      rotation[r * 3 + c] = extrinsic.rotation[r][c];
+    }
+    translation[r] = extrinsic.translation[r];
+  }
 }
 
 float OpenNI2Device::getBaseline() const

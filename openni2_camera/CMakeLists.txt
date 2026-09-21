@@ -13,6 +13,9 @@ find_package(sensor_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_components REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
+find_package(tf2 REQUIRED)
+find_package(tf2_ros REQUIRED)
+find_package(geometry_msgs REQUIRED)
 
 find_package(PkgConfig)
 pkg_check_modules(PC_OPENNI2 libopenni2)
@@ -69,6 +72,9 @@ ament_target_dependencies(openni2_camera_lib
   image_transport
   sensor_msgs
   rclcpp
+  tf2
+  tf2_ros
+  geometry_msgs
 )
 rosidl_get_typesupport_target(cpp_typesupport_target
   ${PROJECT_NAME} "rosidl_typesupport_cpp")

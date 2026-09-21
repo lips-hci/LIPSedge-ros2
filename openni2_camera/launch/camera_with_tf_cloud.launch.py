@@ -77,6 +77,18 @@ def generate_launch_description():
     tf_prefix_param_name = "tf_prefix"
     tf_prefix_launch_arg = DeclareLaunchArgument(tf_prefix_param_name, default_value='')
 
+    # How high the camera is physically mounted above the real floor, in
+    # meters - this is a rig/installation fact with no source in any OpenNI2
+    # calibration data, so there's no correct default; 0.0 just reproduces
+    # the old behavior (camera_link coincident with the camera, no floor
+    # reference). Override at launch time and tune visually in RViz until
+    # the Grid display (Fixed Frame: <namespace>_link) actually sits at
+    # floor level, e.g.:
+    #   ros2 launch openni2_camera camera_with_tf_cloud.launch.py camera_height:=1.2
+    camera_height_param_name = "camera_height"
+    camera_height = LaunchConfiguration(camera_height_param_name)
+    camera_height_launch_arg = DeclareLaunchArgument(camera_height_param_name, default_value='0.0')
+
     container = launch_ros.actions.ComposableNodeContainer(
             name='container',
             namespace=namespace,
@@ -142,19 +154,24 @@ def generate_launch_description():
     )
 
     # Gives color_optical_frame a normal Z-up parent frame (see NOTE above) -
-    # rotation only (REP-103 physical->optical convention), zero translation.
+    # REP-103 physical->optical rotation, plus camera_height along _link's
+    # own +Z (up) axis so _link's origin sits at floor level rather than
+    # coincident with the camera (camera_height:=0.0 reproduces the old,
+    # coincident-with-camera behavior).
     link_to_color_optical_tf = launch_ros.actions.Node(
         package='tf2_ros',
         executable='static_transform_publisher',
         output='screen',
         arguments=["--frame-id", [namespace, "_link"],
                    "--child-frame-id", [namespace, "_color_optical_frame"],
+                   "--z", camera_height,
                    "--roll", "-1.5707963267948966", "--yaw", "-1.5707963267948966"],
     )
 
     return launch.LaunchDescription([
         namespace_launch_arg,
         tf_prefix_launch_arg,
+        camera_height_launch_arg,
         container,
         link_to_color_optical_tf,
     ])

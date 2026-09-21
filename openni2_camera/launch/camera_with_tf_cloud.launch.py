@@ -79,15 +79,14 @@ def generate_launch_description():
 
     # How high the camera is physically mounted above the real floor, in
     # meters - this is a rig/installation fact with no source in any OpenNI2
-    # calibration data, so there's no correct default; 0.0 just reproduces
-    # the old behavior (camera_link coincident with the camera, no floor
-    # reference). Override at launch time and tune visually in RViz until
-    # the Grid display (Fixed Frame: <namespace>_link) actually sits at
-    # floor level, e.g.:
+    # calibration data. Default of 1.0m is tuned for this project's wheeled
+    # robot mount; override at launch time for a different rig and tune
+    # visually in RViz until the Grid display (Fixed Frame: <namespace>_link)
+    # actually sits at floor level, e.g.:
     #   ros2 launch openni2_camera camera_with_tf_cloud.launch.py camera_height:=1.2
     camera_height_param_name = "camera_height"
     camera_height = LaunchConfiguration(camera_height_param_name)
-    camera_height_launch_arg = DeclareLaunchArgument(camera_height_param_name, default_value='0.0')
+    camera_height_launch_arg = DeclareLaunchArgument(camera_height_param_name, default_value='1.0')
 
     container = launch_ros.actions.ComposableNodeContainer(
             name='container',

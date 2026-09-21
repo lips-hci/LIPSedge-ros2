@@ -46,12 +46,6 @@
 namespace openni2_wrapper
 {
 
-#define LIPS_STREAM_PROPERTY_FOCAL_LENGTH_X     200
-#define LIPS_STREAM_PROPERTY_FOCAL_LENGTH_Y     201
-#define LIPS_STREAM_PROPERTY_PRINCIPAL_POINT_X  202
-#define LIPS_STREAM_PROPERTY_PRINCIPAL_POINT_Y  203
-
-
 void replace_all(std::string &input, const std::string &search, const std::string &replace)
 {
   size_t pos;

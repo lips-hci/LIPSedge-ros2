@@ -599,10 +599,20 @@ sensor_msgs::msg::CameraInfo::SharedPtr OpenNI2Driver::getDefaultCameraInfo(int 
   info->height = height;
 
   // Real per-device distortion coefficients from the driver's factory
-  // calibration when the caller has them (see OpenNI2Device::get*Distortion);
-  // falls back to "no distortion" (all zeros) via the default argument.
-  info->d = distortion.size() == 5 ? distortion : std::vector<double>(5, 0.0);
-  info->distortion_model = sensor_msgs::distortion_models::PLUMB_BOB;
+  // calibration when the caller has them (see OpenNI2Device::get*Distortion,
+  // 8 coefficients: rational_polynomial). Falls back to "no distortion"
+  // (plumb_bob, all zeros) for any caller not providing the full 8, via the
+  // default argument.
+  if (distortion.size() == 8)
+  {
+    info->d = distortion;
+    info->distortion_model = sensor_msgs::distortion_models::RATIONAL_POLYNOMIAL;
+  }
+  else
+  {
+    info->d = distortion.size() == 5 ? distortion : std::vector<double>(5, 0.0);
+    info->distortion_model = sensor_msgs::distortion_models::PLUMB_BOB;
+  }
 
   // Simple camera matrix: square pixels (fx = fy), principal point at center
   info->k.fill(0.0);

@@ -136,9 +136,10 @@ public:
   double getDepthPrincipalPointY () const;
 
   // Real per-device lens distortion from the driver's factory calibration,
-  // in OpenCV/ROS "plumb_bob" order [k1, k2, p1, p2, k3]. Comes back as all
-  // zeros (no distortion) if the connected device/driver doesn't support
-  // these properties.
+  // in OpenCV/ROS "rational_polynomial" order [k1, k2, p1, p2, k3, k4, k5,
+  // k6] (the LIPS radial-distortion property always carries all 6 k
+  // coefficients). Comes back as all zeros (no distortion) if the connected
+  // device/driver doesn't support these properties.
   std::vector<double> getIRDistortion () const;
   std::vector<double> getColorDistortion () const;
   std::vector<double> getDepthDistortion () const;

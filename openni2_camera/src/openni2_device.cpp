@@ -288,11 +288,19 @@ double OpenNI2Device::getDepthPrincipalPointY() const
 
 namespace
 {
-// ROS/OpenCV "plumb_bob" order: [k1, k2, p1, p2, k3]. Stays all-zero (no
-// distortion) if the stream doesn't support these LIPS custom properties.
-std::vector<double> queryPlumbBobDistortion(const std::shared_ptr<openni::VideoStream>& stream)
+// ROS/OpenCV "rational_polynomial" order: [k1, k2, p1, p2, k3, k4, k5, k6].
+// The LIPS radial-distortion property always carries all 6 k coefficients
+// (see RadialDistortionCoeffs), not just the 3 used by the simpler
+// "plumb_bob" model - k4..k6 come back genuinely non-zero on devices
+// calibrated with the full rational model, so truncating to 5 coefficients
+// silently drops real distortion terms. Reporting the full 8 is always
+// safe even for a plumb_bob-only calibration: the rational model reduces
+// to plumb_bob exactly when k4=k5=k6=0.
+// Stays all-zero (no distortion) if the stream doesn't support these LIPS
+// custom properties.
+std::vector<double> queryRationalPolynomialDistortion(const std::shared_ptr<openni::VideoStream>& stream)
 {
-  std::vector<double> d(5, 0.0);
+  std::vector<double> d(8, 0.0);
   if (!stream)
     return d;
 
@@ -306,21 +314,24 @@ std::vector<double> queryPlumbBobDistortion(const std::shared_ptr<openni::VideoS
   d[2] = tangential.p1;
   d[3] = tangential.p2;
   d[4] = radial.k3;
+  d[5] = radial.k4;
+  d[6] = radial.k5;
+  d[7] = radial.k6;
   return d;
 }
 }  // namespace
 
 std::vector<double> OpenNI2Device::getIRDistortion() const
 {
-  return queryPlumbBobDistortion(getIRVideoStream());
+  return queryRationalPolynomialDistortion(getIRVideoStream());
 }
 std::vector<double> OpenNI2Device::getColorDistortion() const
 {
-  return queryPlumbBobDistortion(getColorVideoStream());
+  return queryRationalPolynomialDistortion(getColorVideoStream());
 }
 std::vector<double> OpenNI2Device::getDepthDistortion() const
 {
-  return queryPlumbBobDistortion(getDepthVideoStream());
+  return queryRationalPolynomialDistortion(getDepthVideoStream());
 }
 
 void OpenNI2Device::getDepthToColorExtrinsic(std::array<double, 9>& rotation, std::array<double, 3>& translation) const

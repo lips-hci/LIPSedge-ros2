@@ -19,13 +19,13 @@ def generate_launch_description():
        "--child-frame-id", [tf_prefix,"/",namespace,"_depth_frame"],
        "--y", "-0.02"],
       ["--frame-id", [tf_prefix,"/",namespace,"_link"],
-       "--child-frame-id", [tf_prefix,"/",namespace,"_rgb_frame"],
+       "--child-frame-id", [tf_prefix,"/",namespace,"_color_frame"],
        "--y", "-0.045"],
       ["--frame-id", [tf_prefix,"/",namespace,"_depth_frame"],
        "--child-frame-id", [tf_prefix,"/",namespace,"_depth_optical_frame"],
        "--roll", "-1.5707963267948966", "--yaw", "-1.5707963267948966"],
-      ["--frame-id", [tf_prefix,"/",namespace,"_rgb_frame"],
-       "--child-frame-id", [tf_prefix,"/",namespace,"_rgb_optical_frame"],
+      ["--frame-id", [tf_prefix,"/",namespace,"_color_frame"],
+       "--child-frame-id", [tf_prefix,"/",namespace,"_color_optical_frame"],
        "--roll", "-1.5707963267948966", "--yaw", "-1.5707963267948966"],
     ]
 

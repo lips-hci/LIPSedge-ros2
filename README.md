@@ -7,12 +7,15 @@
 6. [Troubleshooting](Troubleshooting.md)
 
 ## Introduction
-Please read original [README](README-iron.md) from repo [ros-driver](https://github.com/ros-drivers/openni2_camera).
+Branching:
+- ROS2:
+   - The [ros2](https://github.com/lips-hci/LIPSedge-ros2/tree/ros2) branch supports Jazzy
+   - The [humble](https://github.com/lips-hci/LIPSedge-ros2/tree/humble) branch supports Humble
 
-- ROS1:
-Please check our repository [LIPSedge-ros](https://github.com/lips-hci/LIPSedge-ros) for installation guide.
+Please read original latest [README](https://github.com/ros-drivers/openni2_camera/blob/ros2/README.md) from upstream repo [openni2_camera](https://github.com/ros-drivers/openni2_camera).
 
-- ROS2: ros2 branch supports Humble to Iron, but we only tested LIPSedge™ cameras on Humble.
+* ROS1:
+   - Please check our repository [LIPSedge-ros](https://github.com/lips-hci/LIPSedge-ros) for installation guide.
 
 If you have any request or need any support, welcome to mail LIPS or submit your request here.
 

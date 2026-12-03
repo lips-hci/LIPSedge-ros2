@@ -41,6 +41,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/image.hpp>
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -133,6 +134,23 @@ public:
   double getIRPrincipalPointY () const;
   double getColorPrincipalPointY () const;
   double getDepthPrincipalPointY () const;
+
+  // Real per-device lens distortion from the driver's factory calibration,
+  // in OpenCV/ROS "rational_polynomial" order [k1, k2, p1, p2, k3, k4, k5,
+  // k6] (the LIPS radial-distortion property always carries all 6 k
+  // coefficients). Comes back as all zeros (no distortion) if the connected
+  // device/driver doesn't support these properties.
+  std::vector<double> getIRDistortion () const;
+  std::vector<double> getColorDistortion () const;
+  std::vector<double> getDepthDistortion () const;
+
+  // Depth->color extrinsic calibration (rotation + translation) as reported
+  // by the driver's factory calibration: maps a point in the depth optical
+  // frame into the color optical frame. rotation is row-major 3x3;
+  // translation is in the driver's native units (millimeters - NOT meters,
+  // convert before publishing to ROS). Returns identity rotation / zero
+  // translation if unsupported.
+  void getDepthToColorExtrinsic (std::array<double, 9>& rotation, std::array<double, 3>& translation) const;
 
   float getBaseline () const;
 

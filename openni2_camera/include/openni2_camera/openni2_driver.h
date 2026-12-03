@@ -38,6 +38,7 @@
 
 #include <image_transport/image_transport.hpp>
 #include <camera_info_manager/camera_info_manager.hpp>
+#include <tf2_ros/static_transform_broadcaster.h>
 
 #include <string>
 #include <vector>
@@ -63,7 +64,8 @@ private:
   void newDepthFrameCallback(sensor_msgs::msg::Image::SharedPtr image);
 
   // Methods to get calibration parameters for the various cameras
-  sensor_msgs::msg::CameraInfo::SharedPtr getDefaultCameraInfo(int width, int height, double fx, double fy, double cx, double cy) const;
+  sensor_msgs::msg::CameraInfo::SharedPtr getDefaultCameraInfo(int width, int height, double fx, double fy, double cx, double cy,
+                                                                const std::vector<double>& distortion = std::vector<double>(5, 0.0)) const;
   sensor_msgs::msg::CameraInfo::SharedPtr getColorCameraInfo(int width, int height, rclcpp::Time time) const;
   sensor_msgs::msg::CameraInfo::SharedPtr getIRCameraInfo(int width, int height, rclcpp::Time time) const;
   sensor_msgs::msg::CameraInfo::SharedPtr getDepthCameraInfo(int width, int height, rclcpp::Time time) const;
@@ -75,6 +77,12 @@ private:
   void initStreamVideoMode();
 
   void advertiseROSTopics();
+
+  // Publishes the depth->color extrinsic calibration reported by the
+  // connected device (see OpenNI2Device::getDepthToColorExtrinsic) as a
+  // static tf2 transform, instead of the generic hardcoded values in
+  // tfs.launch.py. Call once the device is open.
+  void publishExtrinsicsTf();
 
   // TODO: this is hack around two issues
   //   First, subscription callbacks do not yet exist in ROS2
@@ -139,6 +147,9 @@ private:
 
   /** \brief Camera info manager objects. */
   std::shared_ptr<camera_info_manager::CameraInfoManager> color_info_manager_, ir_info_manager_;
+
+  /** \brief Publishes the device's real depth<->color extrinsic calibration once, at startup. */
+  std::shared_ptr<tf2_ros::StaticTransformBroadcaster> extrinsics_tf_broadcaster_;
 
   OnSetParametersCallbackHandle::SharedPtr parameters_callback_;
 

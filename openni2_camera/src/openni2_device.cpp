@@ -31,6 +31,10 @@
 
 #include <OpenNI.h>
 #include <PS1080.h> // For XN_STREAM_PROPERTY_EMITTER_DCMOS_DISTANCE property
+// Explicit include for LIPS_STREAM_PROPERTY_* and the struct types used below
+// (RadialDistortionCoeffs, TangentialDistortionCoeffs, CameraExtrinsicMatrix)
+// - relying on <OpenNI.h> to pull this in transitively is not guaranteed.
+#include <lipsedge_sdk/LIPSNICustomProperty.h>
 
 #include "openni2_camera/openni2_device.h"
 #include "openni2_camera/openni2_exception.h"
@@ -41,12 +45,6 @@
 
 namespace openni2_wrapper
 {
-
-#define LIPS_STREAM_PROPERTY_FOCAL_LENGTH_X     200
-#define LIPS_STREAM_PROPERTY_FOCAL_LENGTH_Y     201
-#define LIPS_STREAM_PROPERTY_PRINCIPAL_POINT_X  202
-#define LIPS_STREAM_PROPERTY_PRINCIPAL_POINT_Y  203
-
 
 void replace_all(std::string &input, const std::string &search, const std::string &replace)
 {
@@ -286,6 +284,84 @@ double OpenNI2Device::getDepthPrincipalPointY() const
   }
 
   return principal_point;
+}
+
+namespace
+{
+// ROS/OpenCV "rational_polynomial" order: [k1, k2, p1, p2, k3, k4, k5, k6].
+// The LIPS radial-distortion property always carries all 6 k coefficients
+// (see RadialDistortionCoeffs), not just the 3 used by the simpler
+// "plumb_bob" model - k4..k6 come back genuinely non-zero on devices
+// calibrated with the full rational model, so truncating to 5 coefficients
+// silently drops real distortion terms. Reporting the full 8 is always
+// safe even for a plumb_bob-only calibration: the rational model reduces
+// to plumb_bob exactly when k4=k5=k6=0.
+// Stays all-zero (no distortion) if the stream doesn't support these LIPS
+// custom properties.
+std::vector<double> queryRationalPolynomialDistortion(const std::shared_ptr<openni::VideoStream>& stream)
+{
+  std::vector<double> d(8, 0.0);
+  if (!stream)
+    return d;
+
+  RadialDistortionCoeffs radial = {0.0};
+  TangentialDistortionCoeffs tangential = {0.0};
+  stream->getProperty(LIPS_STREAM_PROPERTY_RADIAL_DISTORTION, &radial);
+  stream->getProperty(LIPS_STREAM_PROPERTY_TANGENTIAL_DISTORTION, &tangential);
+
+  d[0] = radial.k1;
+  d[1] = radial.k2;
+  d[2] = tangential.p1;
+  d[3] = tangential.p2;
+  d[4] = radial.k3;
+  d[5] = radial.k4;
+  d[6] = radial.k5;
+  d[7] = radial.k6;
+  return d;
+}
+}  // namespace
+
+std::vector<double> OpenNI2Device::getIRDistortion() const
+{
+  return queryRationalPolynomialDistortion(getIRVideoStream());
+}
+std::vector<double> OpenNI2Device::getColorDistortion() const
+{
+  return queryRationalPolynomialDistortion(getColorVideoStream());
+}
+std::vector<double> OpenNI2Device::getDepthDistortion() const
+{
+  return queryRationalPolynomialDistortion(getDepthVideoStream());
+}
+
+void OpenNI2Device::getDepthToColorExtrinsic(std::array<double, 9>& rotation, std::array<double, 3>& translation) const
+{
+  // Identity rotation / zero translation until proven otherwise.
+  rotation = { 1.0, 0.0, 0.0,
+               0.0, 1.0, 0.0,
+               0.0, 0.0, 1.0 };
+  translation = { 0.0, 0.0, 0.0 };
+
+  std::shared_ptr<openni::VideoStream> stream = getDepthVideoStream();
+  if (!stream || !stream->isPropertySupported(LIPS_STREAM_PROPERTY_EXTRINSIC_TO_COLOR))
+    return;
+
+  // CameraExtrinsicMatrix has no "unsupported" sentinel of its own, so we
+  // check the getProperty() status explicitly rather than pre-zeroing it -
+  // an all-zero rotation matrix is not a valid rotation and would corrupt
+  // the identity fallback above on failure.
+  CameraExtrinsicMatrix extrinsic;
+  if (stream->getProperty(LIPS_STREAM_PROPERTY_EXTRINSIC_TO_COLOR, &extrinsic) != openni::STATUS_OK)
+    return;
+
+  for (int r = 0; r < 3; ++r)
+  {
+    for (int c = 0; c < 3; ++c)
+    {
+      rotation[r * 3 + c] = extrinsic.rotation[r][c];
+    }
+    translation[r] = extrinsic.translation[r];
+  }
 }
 
 float OpenNI2Device::getBaseline() const

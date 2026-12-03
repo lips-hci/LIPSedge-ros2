@@ -34,6 +34,9 @@
 
 #include <sensor_msgs/image_encodings.hpp>
 #include <sensor_msgs/distortion_models.hpp>
+#include <geometry_msgs/msg/transform_stamped.hpp>
+#include <tf2/LinearMath/Matrix3x3.h>
+#include <tf2/LinearMath/Quaternion.h>
 
 #define USE_DEFAULT_SETTINGS  0
 
@@ -186,6 +189,56 @@ void OpenNI2Driver::advertiseROSTopics()
     "get_serial",
     std::bind(&OpenNI2Driver::getSerialCb, this, std::placeholders::_1, std::placeholders::_2)
   );
+
+  if (device_->hasDepthSensor() && device_->hasColorSensor())
+  {
+    publishExtrinsicsTf();
+  }
+}
+
+void OpenNI2Driver::publishExtrinsicsTf()
+{
+  std::array<double, 9> rotation;
+  std::array<double, 3> translation_mm;
+  device_->getDepthToColorExtrinsic(rotation, translation_mm);
+
+  // tf2::Matrix3x3's constructor takes its 9 arguments row-major, matching
+  // how OpenNI2Device::getDepthToColorExtrinsic() lays rotation out.
+  tf2::Matrix3x3 basis(
+    rotation[0], rotation[1], rotation[2],
+    rotation[3], rotation[4], rotation[5],
+    rotation[6], rotation[7], rotation[8]);
+  tf2::Quaternion q;
+  basis.getRotation(q);
+
+  geometry_msgs::msg::TransformStamped transform;
+  transform.header.stamp = this->now();
+  // The driver's calibration maps depth-frame points into the color frame
+  // (X_color = R * X_depth + T - see UvcDevice.cpp's "depth/IR-to-color"
+  // extrinsic property), which is exactly tf2's transform convention
+  // "transform * P_child_frame == P_header_frame" with header=color,
+  // child=depth.
+  transform.header.frame_id = color_frame_id_;
+  transform.child_frame_id  = depth_frame_id_;
+  // The driver reports translation in millimeters; tf2/ROS use meters.
+  transform.transform.translation.x = translation_mm[0] / 1000.0;
+  transform.transform.translation.y = translation_mm[1] / 1000.0;
+  transform.transform.translation.z = translation_mm[2] / 1000.0;
+  transform.transform.rotation.x = q.x();
+  transform.transform.rotation.y = q.y();
+  transform.transform.rotation.z = q.z();
+  transform.transform.rotation.w = q.w();
+
+  if (!extrinsics_tf_broadcaster_)
+  {
+    extrinsics_tf_broadcaster_ = std::make_shared<tf2_ros::StaticTransformBroadcaster>(this);
+  }
+  extrinsics_tf_broadcaster_->sendTransform(transform);
+
+  RCLCPP_INFO(this->get_logger(),
+              "Publishing real depth->color extrinsic tf (%s -> %s): t=[%.4f, %.4f, %.4f] m",
+              color_frame_id_.c_str(), depth_frame_id_.c_str(),
+              transform.transform.translation.x, transform.transform.translation.y, transform.transform.translation.z);
 }
 
 void OpenNI2Driver::getSerialCb(const std::shared_ptr<openni2_camera::srv::GetSerial::Request> request,
@@ -537,16 +590,29 @@ void OpenNI2Driver::newDepthFrameCallback(sensor_msgs::msg::Image::SharedPtr ima
 }
 
 // Methods to get calibration parameters for the various cameras
-sensor_msgs::msg::CameraInfo::SharedPtr OpenNI2Driver::getDefaultCameraInfo(int width, int height, double fx, double fy, double cx, double cy) const
+sensor_msgs::msg::CameraInfo::SharedPtr OpenNI2Driver::getDefaultCameraInfo(int width, int height, double fx, double fy, double cx, double cy,
+                                                                             const std::vector<double>& distortion) const
 {
   sensor_msgs::msg::CameraInfo::SharedPtr info = std::make_shared<sensor_msgs::msg::CameraInfo>();
 
   info->width  = width;
   info->height = height;
 
-  // No distortion
-  info->d.resize(5, 0.0);
-  info->distortion_model = sensor_msgs::distortion_models::PLUMB_BOB;
+  // Real per-device distortion coefficients from the driver's factory
+  // calibration when the caller has them (see OpenNI2Device::get*Distortion,
+  // 8 coefficients: rational_polynomial). Falls back to "no distortion"
+  // (plumb_bob, all zeros) for any caller not providing the full 8, via the
+  // default argument.
+  if (distortion.size() == 8)
+  {
+    info->d = distortion;
+    info->distortion_model = sensor_msgs::distortion_models::RATIONAL_POLYNOMIAL;
+  }
+  else
+  {
+    info->d = distortion.size() == 5 ? distortion : std::vector<double>(5, 0.0);
+    info->distortion_model = sensor_msgs::distortion_models::PLUMB_BOB;
+  }
 
   // Simple camera matrix: square pixels (fx = fy), principal point at center
   info->k.fill(0.0);
@@ -584,14 +650,14 @@ sensor_msgs::msg::CameraInfo::SharedPtr OpenNI2Driver::getColorCameraInfo(int wi
       // Use uncalibrated values
       RCLCPP_WARN_ONCE(this->get_logger(), "Image resolution doesn't match calibration of the color camera. Using default parameters.");
       info = getDefaultCameraInfo(width, height, device_->getColorFocalLengthX(), device_->getColorFocalLengthY(),
-                                  device_->getColorPrincipalPointX(), device_->getColorPrincipalPointY());
+                                  device_->getColorPrincipalPointX(), device_->getColorPrincipalPointY(), device_->getColorDistortion());
     }
   }
   else
   {
     // If uncalibrated, fill in default values
     info = getDefaultCameraInfo(width, height, device_->getColorFocalLengthX(), device_->getColorFocalLengthY(),
-                                device_->getColorPrincipalPointX(), device_->getColorPrincipalPointY());
+                                device_->getColorPrincipalPointX(), device_->getColorPrincipalPointY(), device_->getColorDistortion());
   }
 
   // Fill in header
@@ -614,14 +680,18 @@ sensor_msgs::msg::CameraInfo::SharedPtr OpenNI2Driver::getIRCameraInfo(int width
       // Use uncalibrated values
       RCLCPP_WARN_ONCE(this->get_logger(), "Image resolution doesn't match calibration of the IR camera. Using default parameters.");
       info = getDefaultCameraInfo(width, height, device_->getIRFocalLengthX(), device_->getIRFocalLengthY(),
-                                  device_->getIRPrincipalPointX(), device_->getIRPrincipalPointY());
+                                  device_->getIRPrincipalPointX(), device_->getIRPrincipalPointY(), device_->getIRDistortion());
     }
   }
   else
   {
     // If uncalibrated, fill in default values
+    // NOTE: pre-existing inconsistency, not introduced here - this branch
+    // uses Depth intrinsics while the branch above uses IR intrinsics, both
+    // inside getIRCameraInfo(). Left as-is; distortion mirrors whichever
+    // intrinsic source each branch already used.
     info = getDefaultCameraInfo(width, height, device_->getDepthFocalLengthX(), device_->getDepthFocalLengthY(),
-                                device_->getDepthPrincipalPointX(), device_->getDepthPrincipalPointY());
+                                device_->getDepthPrincipalPointX(), device_->getDepthPrincipalPointY(), device_->getDepthDistortion());
   }
 
   // Fill in header

@@ -2,6 +2,35 @@
 Changelog for package openni2_camera
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+2.2.2 (2024-11-03)(Supplement)
+-----------
+* version number update
+  the dynamic parameters (`#141 <https://github.com/ros-drivers/openni2_camera/issues/141>`_)
+  has been added in the previous version v2.0.3
+
+2.2.1 (2024-08-11)(Supplement)
+------------------
+* rename depth/image_raw to depth_raw/image (`#140 <https://github.com/ros-drivers/openni2_camera/issues/140>`_)
+  Without this change, both depth/image and depth/image_raw publish the
+  same camera_info topic (depth/camera_info) - this has several issues:
+  * subscribing to either image causes both to be published along with
+  their respective camera_info
+  * remapping either camera_info, remaps both
+  * In Jazzy, it appears that the double camera_info also causes minor
+  issues with message_filters in downstream packages
+* Contributors: Michael Ferguson
+
+2.2.0 (2024-03-14)(Supplement)
+------------------
+* fix build on Ubuntu Noble (24.04) (`#138 <https://github.com/ros-drivers/openni2_camera/issues/138>`_)
+  add missing header
+* Contributors: Michael Ferguson
+
+2.1.0 (2024-02-14)(Supplement)
+------------------
+* implement proper lazy subscribers (`#136 <https://github.com/ros-drivers/openni2_camera/issues/136>`_)
+  Fixes `#119 <https://github.com/ros-drivers/openni2_camera/issues/119>`_, works in Jazzy and later
+
 2.0.3 (2024-11-03)
 ------------------
 * add dynamic parameters (backport `#141 <https://github.com/ros-drivers/openni2_camera/issues/141>`_) (`#142 <https://github.com/ros-drivers/openni2_camera/issues/142>`_)

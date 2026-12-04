@@ -513,8 +513,7 @@ void OpenNI2Driver::irConnectCb()
   }
   std::lock_guard<std::mutex> lock(connect_mutex_);
 
-  ir_subscribers_ = this->count_subscribers("ir/image") > 0 ||
-                    this->count_subscribers("ir/camera_info") > 0;
+  ir_subscribers_ = pub_ir_.getNumSubscribers() > 0;
 
   if (ir_subscribers_ && !device_->isIRStreamStarted())
   {
